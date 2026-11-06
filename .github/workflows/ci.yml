@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        jj: ["0.45.1", "0.46.0"]
+        jj: ["0.45.1", "0.46.0", "0.47.1"]
     steps:
       - uses: actions/checkout@v7
 

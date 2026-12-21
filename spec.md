@@ -79,6 +79,7 @@ app/permissions.ts     | 45 +++++++++++++++++++++++++++++++++++----------
 
 - Uses the user's jj config (aliases, templates). Output colour is forced off.
 - `jj_log` without `revset` passes no `--revision`, so jj uses `revsets.log`.
+- `jj_interdiff`'s `from` and `to` can each match several revisions: jj combines each set into one change before comparing. `jj_diff_range` needs a single revision for each.
 - `jj_file_search` prints `Binary file matches: <path>` for a binary file, not its contents. `jj_file_show` prints a binary file's bytes, with invalid UTF-8 replaced (see Output).
 - `jj_file_show` uses its header template only when given more than one path and no `template`. It prints `==> path <==` before each file, starting with a newline so the header is on its own line after a file with no final newline. With one path (even a directory or glob matching several files), no `--template` is passed, so the user's `templates.file_show` applies.
 - `jj_list_remotes` prints remote URLs unchanged (as git resolves them), so a credential in a URL (e.g. `https://user:token@host/...`) is shown to the agent.

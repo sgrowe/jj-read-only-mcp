@@ -49,8 +49,10 @@ impl JjServer {
     #[tool(
         description = "Compare the changes made by two revisions (`jj interdiff --from \
         --to`): the difference between their patches, not their trees. Useful to see what \
-        changed between two versions of a change, e.g. across a rebase. In git format \
-        unless `stat`, `summary` or `name_only` is set.",
+        changed between two versions of a change, e.g. across a rebase. `from` and `to` \
+        can each match several revisions. jj combines each set into one change before \
+        comparing, so you can compare two versions of a whole multi-commit branch. In git \
+        format unless `stat`, `summary` or `name_only` is set.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn jj_interdiff(&self, Parameters(args): Parameters<RangeArgs>) -> CallToolResult {

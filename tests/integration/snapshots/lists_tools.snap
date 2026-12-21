@@ -394,7 +394,7 @@ expression: text
   },
   {
     "name": "jj_interdiff",
-    "description": "Compare the changes made by two revisions (`jj interdiff --from --to`): the difference between their patches, not their trees. Useful to see what changed between two versions of a change, e.g. across a rebase. In git format unless `stat`, `summary` or `name_only` is set.",
+    "description": "Compare the changes made by two revisions (`jj interdiff --from --to`): the difference between their patches, not their trees. Useful to see what changed between two versions of a change, e.g. across a rebase. `from` and `to` can each match several revisions. jj combines each set into one change before comparing, so you can compare two versions of a whole multi-commit branch. In git format unless `stat`, `summary` or `name_only` is set.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,

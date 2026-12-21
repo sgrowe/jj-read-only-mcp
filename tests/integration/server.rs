@@ -1,3 +1,4 @@
+use rmcp::model::CallToolResult;
 use rmcp::serde_json::json;
 
 use crate::common::{Server, assert_snap, jj, repo, server_command};
@@ -56,15 +57,99 @@ async fn token_counts() {
     assert_snap!(table);
 }
 
+/// The text blocks of a result, and its `_meta.command`.
+fn blocks_and_command(result: &CallToolResult) -> (Vec<&str>, Option<&str>) {
+    let blocks = result
+        .content
+        .iter()
+        .filter_map(|content| content.as_text())
+        .map(|content| content.text.as_str())
+        .collect();
+    let command = result
+        .meta
+        .as_ref()
+        .and_then(|meta| meta.0.get("command"))
+        .and_then(|command| command.as_str());
+    (blocks, command)
+}
+
+/// A success is just jj's stdout, with the command run in `_meta`.
+#[tokio::test]
+async fn success_is_stdout() {
+    let server = Server::spawn().await;
+    let result = server
+        .raw(
+            "jj_file_show",
+            json!({"revision": "v0.1.5", "paths": ["Cargo.toml"]}),
+        )
+        .await;
+    assert_eq!(result.is_error, Some(false));
+    let (blocks, command) = blocks_and_command(&result);
+    assert_eq!(blocks.len(), 1);
+    assert!(blocks[0].starts_with("[package]"), "{}", blocks[0]);
+    assert_eq!(
+        command,
+        Some("jj file show --ignore-working-copy --revision=v0.1.5 -- Cargo.toml")
+    );
+}
+
+/// No output is an empty block, not a placeholder.
 #[tokio::test]
 async fn no_output() {
     let server = Server::spawn().await;
-    let text = server
-        .ok("jj_diff", json!({"revset": "main", "paths": ["src"]}))
+    let result = server
+        .raw("jj_diff", json!({"revset": "main", "paths": ["src"]}))
         .await;
+    assert_eq!(result.is_error, Some(false));
+    let (blocks, command) = blocks_and_command(&result);
+    assert_eq!(blocks, [""]);
     assert_eq!(
-        text,
-        "$ jj diff --ignore-working-copy --revisions=main --git -- src\n(no output)"
+        command,
+        Some("jj diff --ignore-working-copy --revisions=main --git -- src")
+    );
+}
+
+/// Warnings on stderr come in a second block, so they don't run into stdout.
+#[tokio::test]
+async fn stderr_is_a_second_block() {
+    let server = Server::spawn().await;
+    let result = server
+        .raw(
+            "jj_file_show",
+            json!({"revision": "v0.1.5", "paths": ["Cargo.toml", "no-such-file"]}),
+        )
+        .await;
+    assert_eq!(result.is_error, Some(false));
+    let (blocks, _) = blocks_and_command(&result);
+    assert_eq!(blocks.len(), 2, "{blocks:?}");
+    assert!(blocks[0].contains("[package]"), "{}", blocks[0]);
+    assert_eq!(
+        blocks[1],
+        "Warning: No matching entries for paths: no-such-file\n"
+    );
+}
+
+/// An error is one block: the command, jj's output and the exit code.
+#[tokio::test]
+async fn error_starts_with_the_command() {
+    let server = Server::spawn().await;
+    let result = server
+        .raw(
+            "jj_file_show",
+            json!({"revision": "v0.1.5", "paths": ["no-such-file"]}),
+        )
+        .await;
+    assert_eq!(result.is_error, Some(true));
+    let (blocks, command) = blocks_and_command(&result);
+    assert_eq!(
+        blocks,
+        [
+            "$ jj file show --ignore-working-copy --revision=v0.1.5 -- no-such-file\nError: No such path: no-such-file\nexit code: 1"
+        ]
+    );
+    assert_eq!(
+        command,
+        Some("jj file show --ignore-working-copy --revision=v0.1.5 -- no-such-file")
     );
 }
 

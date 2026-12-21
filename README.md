@@ -73,4 +73,4 @@ jj-read-only-mcp instructions
 
 Every `jj` tool call runs with `--ignore-working-copy`, so jj never snapshots or modifies the working copy.
 
-The output of each MCP tool call starts with the exact `jj` command that was run (e.g. `$ jj log -r ...`) so that the agent is able to understand what went wrong and correct itself if it gets an error back or some unexpected output.
+A successful tool call returns just jj's output, so agents can use it as is. Any warnings jj prints come in a second text block. If jj fails, the error starts with the exact `jj` command that was run (e.g. `$ jj log -r ...`) so that the agent can see what went wrong and correct itself. Every result also carries the command in `_meta.command`, for logs.

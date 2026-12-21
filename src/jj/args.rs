@@ -1,18 +1,18 @@
 use std::fmt::Display;
 use std::process::Stdio;
 
-use rmcp::model::{CallToolResult, ContentBlock};
+use rmcp::model::{CallToolResult, ContentBlock, JsonObject, MetaObject};
 use tokio::process::Command;
 
-use super::output::{command_line, decode, format_output};
+use super::output::{command, command_line, decode, format_output};
 
 /// Added after the subcommand on every call. `--ignore-working-copy` stops jj
 /// from snapshotting (or otherwise touching) the working copy.
 const GLOBAL_FLAGS: [&str; 1] = ["--ignore-working-copy"];
 
 /// Passed to jj before the subcommand on every call, but not shown in the
-/// `$ jj` line. A flag, not `NO_COLOR`, because user config (`ui.color =
-/// "always"`) wins over `NO_COLOR`.
+/// command echoed in results. A flag, not `NO_COLOR`, because user config
+/// (`ui.color = "always"`) wins over `NO_COLOR`.
 const HIDDEN_FLAGS: [&str; 1] = ["--color=never"];
 
 /// A jj argv (without the leading `jj`), built up one flag at a time.
@@ -60,9 +60,10 @@ impl Args {
         self
     }
 
-    /// Runs `jj` and returns its formatted output. `isError` is set if jj
-    /// exits non-zero or can't be started. If the returned future is dropped
-    /// (e.g. the call is cancelled), jj is killed.
+    /// Runs `jj` and returns its formatted output, with the command run in
+    /// `_meta.command`. `isError` is set if jj exits non-zero or can't be
+    /// started. If the returned future is dropped (e.g. the call is
+    /// cancelled), jj is killed.
     pub async fn run(self) -> CallToolResult {
         let output = Command::new("jj")
             .args(HIDDEN_FLAGS)
@@ -71,24 +72,31 @@ impl Args {
             .kill_on_drop(true)
             .output()
             .await;
-        let (text, is_error) = match output {
-            Ok(output) => format_output(
-                &self.0,
-                &decode(&output.stdout, "stdout"),
-                &decode(&output.stderr, "stderr"),
-                output.status.code(),
-            ),
+        let (blocks, is_error) = match output {
+            Ok(output) => {
+                let (stdout, stdout_note) = decode(&output.stdout, "stdout");
+                let (stderr, stderr_note) = decode(&output.stderr, "stderr");
+                let notes: Vec<String> = stdout_note.into_iter().chain(stderr_note).collect();
+                format_output(&self.0, &stdout, &stderr, &notes, output.status.code())
+            }
             Err(err) => (
-                format!("{}\nfailed to run jj: {err}", command_line(&self.0)),
+                vec![format!(
+                    "{}\nfailed to run jj: {err}",
+                    command_line(&self.0)
+                )],
                 true,
             ),
         };
-        let content = vec![ContentBlock::text(text)];
-        if is_error {
+        let content = blocks.into_iter().map(ContentBlock::text).collect();
+        let mut result = if is_error {
             CallToolResult::error(content)
         } else {
             CallToolResult::success(content)
-        }
+        };
+        let mut meta = JsonObject::new();
+        meta.insert("command".to_owned(), command(&self.0).into());
+        result.meta = Some(MetaObject(meta));
+        result
     }
 
     /// The argv built so far (without the leading `jj`).

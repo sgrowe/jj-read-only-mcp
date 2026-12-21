@@ -68,7 +68,8 @@ async fn file_show_header_after_no_final_newline() {
     );
 }
 
-/// A binary file's bytes are printed, with invalid UTF-8 replaced.
+/// A binary file's bytes are printed, with invalid UTF-8 replaced. The note
+/// saying so comes in the second block, not in the file's text.
 #[tokio::test]
 async fn file_show_binary() {
     let dir = tempfile::tempdir().unwrap();
@@ -83,6 +84,7 @@ async fn file_show_binary() {
         server.ok("jj_file_show", args).await,
         "$ jj file show --ignore-working-copy --revision=@- -- b.bin\n\
          \0needle\u{FFFD}\n\
+         --- stderr ---\n\
          (stdout was not valid UTF-8: invalid bytes are shown as U+FFFD)"
     );
 }

@@ -8,7 +8,7 @@ A local stdio MCP server (built with [rmcp](https://github.com/modelcontextproto
 
 ## Tools
 
-Every jj call gets `--ignore-working-copy` (so `@` is the last snapshot and may be stale) and `--color=never`. `--color=never` is passed before the subcommand and left out of the echoed `$ jj` line. It is a flag, not `NO_COLOR`, because user config (`ui.color = "always"`) wins over `NO_COLOR`. Value flags are passed as `--flag=value`. Positional args go after `--`.
+Every jj call gets `--ignore-working-copy` (so `@` is the last snapshot and may be stale) and `--color=never`. `--color=never` is passed before the subcommand and left out of the command shown in results (see Output). It is a flag, not `NO_COLOR`, because user config (`ui.color = "always"`) wins over `NO_COLOR`. Value flags are passed as `--flag=value`. Positional args go after `--`.
 
 | Tool | Command |
 |---|---|
@@ -33,25 +33,36 @@ Unknown params are rejected (the schemas set `additionalProperties: false`), so 
 
 Every tool is annotated `readOnlyHint: true, openWorldHint: false`.
 
-If the client cancels a call, the jj process is killed.
+If the client cancels a call, the jj process is killed, and the result is the error `Cancelled.`.
 
 ## Output
 
+The result of every jj call has `_meta.command`: `jj` and the argv, shell-quoted, without the hidden `--color=never`. Clients don't show `_meta` to the model, so it costs no tokens. It is there for logs and debugging.
+
+Output that isn't valid UTF-8 has the invalid bytes replaced with U+FFFD, and the server adds a note: `(stdout was not valid UTF-8: invalid bytes are shown as U+FFFD)`, or the same for stderr. No output is truncated.
+
+On success (exit code 0), the content is:
+
+1. A text block with jj's stdout (decoded as above). It is empty if jj printed nothing.
+2. A second text block with jj's stderr (e.g. `Warning: No matching entries for paths: …`) and then any notes, only if there are any.
+
+So code reading the first block gets exactly jj's output, and warnings can't be mistaken for its last lines.
+
+On failure, `isError` is set and the content is one text block. For a non-zero exit, or jj killed by a signal:
+
 ```
-$ <argv, shell-quoted, without the hidden --color=never>
+$ <the command from _meta.command>
 <stdout>
 <stderr>
+<notes>
+exit code: N
 ```
 
-- `isError` is set on a non-zero exit, and a final `exit code: N` line is added.
-- If stdout and stderr are both empty, output `(no output)`.
-- No truncation.
-- Output that isn't valid UTF-8 has the invalid bytes replaced with U+FFFD, and a note saying so.
+with `(no output)` in place of stdout and stderr if both are empty, and `exit code: none (killed by a signal)` for a signal. If jj couldn't be started, the block is the `$` line and then `failed to run jj: <error>`.
 
-Example:
+Example: `jj_show` with `revset: "zu"` and `stat: true` returns `_meta.command` `jj show --ignore-working-copy --stat -- zu` and this one block:
 
 ```
-$ jj show --ignore-working-copy --stat -- zu
 Commit ID: 24ca6c465e14cf8a68871f49f1baf4ae8040393c
 Change ID: zuxuusmnquwysxsnlxlyzuvmtwskzyru
 Author   : Sam Rowe <sgrowe@live.co.uk> (2 days ago)
@@ -97,6 +108,7 @@ app/permissions.ts     | 45 +++++++++++++++++++++++++++++++++++----------
 
 - Integration tests clone `https://github.com/sgrowe/aider-script` (abandoned, never changes) once per run into cargo's temp dir. Each test spawns the server binary with the rmcp client over stdio.
 - Tests run with an empty `JJ_CONFIG`, `TZ=UTC`, a fake `HOME` (so jj's per-repo config goes in cargo's temp dir, not the user's home) and no `JJ_USER`/`JJ_EMAIL` (so the fixture clone's `@` has no email), and use `insta` snapshots. They use stable refs (`main`, which is also tag `v0.1.5`, and the untracked `ci_update@origin`). `@` only appears redacted: the `jj_status` snapshot, and the `jj_log` default-view snapshot, which redacts the `@` line.
+- Snapshots of a successful call show `$ ` and its `_meta.command` (so they check the argv), then stdout, then any stderr block after a `--- stderr ---` line. Snapshots of a failed call show its one block. Tests in `server.rs` check the raw blocks and `_meta`.
 - `token_counts` snapshots the approximate token cost of the instructions and each tool's `{name, description, inputSchema}` (tiktoken `o200k_base`, annotations excluded). Use it to compare changes, not as exact Claude counts.
 - `does_not_write_to_the_repo` runs every tool against a colocated repo with an unsnapshotted working-copy change, and checks the op log is unchanged.
 - CI runs the tests against a matrix of jj versions (currently only `0.48.0`), installed from GitHub release binaries. The Rust toolchain is pinned in `rust-toolchain.toml`.

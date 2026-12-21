@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
-use rmcp::model::{CallToolRequestParams, Tool};
+use rmcp::model::{CallToolRequestParams, CallToolResult, Tool};
 use rmcp::serde_json::Value;
 use rmcp::service::RunningService;
 use rmcp::transport::TokioChildProcess;
@@ -137,23 +137,47 @@ impl Server {
         Self(().serve(transport).await.unwrap())
     }
 
-    /// Calls `tool` and returns its text output and `isError`.
-    pub async fn call(&self, tool: &'static str, args: Value) -> (String, bool) {
+    /// Calls `tool` and returns its result as sent.
+    pub async fn raw(&self, tool: &'static str, args: Value) -> CallToolResult {
         let Value::Object(args) = args else {
             panic!("tool args must be an object");
         };
-        let result = self
-            .0
+        self.0
             .call_tool(CallToolRequestParams::new(tool).with_arguments(args))
             .await
-            .unwrap();
-        let text: Vec<&str> = result
+            .unwrap()
+    }
+
+    /// Calls `tool` and returns its output as text, and `isError`. An error
+    /// is its one text block. A success is `$ ` and the command from `_meta`
+    /// (so snapshots show the argv), then stdout, then any stderr block after
+    /// a `--- stderr ---` line.
+    pub async fn call(&self, tool: &'static str, args: Value) -> (String, bool) {
+        let result = self.raw(tool, args).await;
+        let blocks: Vec<&str> = result
             .content
             .iter()
             .filter_map(|content| content.as_text())
             .map(|content| content.text.as_str())
             .collect();
-        (text.join("\n"), result.is_error.unwrap_or(false))
+        if result.is_error.unwrap_or(false) {
+            return (blocks.join("\n"), true);
+        }
+        let command = result
+            .meta
+            .as_ref()
+            .and_then(|meta| meta.0.get("command"))
+            .and_then(Value::as_str)
+            .unwrap_or("(no command in _meta)");
+        let mut text = format!("$ {command}\n{}", blocks.first().unwrap_or(&""));
+        for stderr in blocks.iter().skip(1) {
+            if !text.ends_with('\n') {
+                text.push('\n');
+            }
+            text.push_str("--- stderr ---\n");
+            text.push_str(stderr);
+        }
+        (text, false)
     }
 
     /// Calls `tool`, asserts it succeeded, and returns its output.

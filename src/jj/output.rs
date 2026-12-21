@@ -1,56 +1,78 @@
 use std::borrow::Cow;
 
-/// Formats a finished jj call as the `$ ` line, stdout, stderr, and (on
-/// failure) an `exit code: N` line. `exit_code` is `None` if jj was killed by
-/// a signal. Returns the text and whether the call failed.
+/// Formats a finished jj call as the result's text blocks. `notes` are the
+/// server's own remarks, e.g. from [`decode`].
+///
+/// On success: stdout as is, then a second block with stderr and the notes if
+/// there are any, so neither runs into the output. On failure: one block with
+/// the `$ ` line, stdout, stderr, the notes, and an `exit code: N` line.
+/// `exit_code` is `None` if jj was killed by a signal. Returns the blocks and
+/// whether the call failed.
 pub(super) fn format_output(
     argv: &[String],
     stdout: &str,
     stderr: &str,
+    notes: &[String],
     exit_code: Option<i32>,
-) -> (String, bool) {
-    let mut out = command_line(argv);
+) -> (Vec<String>, bool) {
+    let mut blocks = vec![];
+    let mut out = if exit_code == Some(0) {
+        blocks.push(stdout.to_owned());
+        String::new()
+    } else {
+        command_line(argv)
+    };
     let mut section = |text: &str| {
-        if !out.ends_with('\n') {
+        if text.is_empty() {
+            return;
+        }
+        if !out.is_empty() && !out.ends_with('\n') {
             out.push('\n');
         }
         out.push_str(text);
     };
-    for stream in [stdout, stderr] {
-        if !stream.is_empty() {
-            section(stream);
+    if exit_code != Some(0) {
+        section(stdout);
+    }
+    section(stderr);
+    for note in notes {
+        section(note);
+    }
+    if exit_code == Some(0) {
+        if !out.is_empty() {
+            blocks.push(out);
         }
+        return (blocks, false);
     }
     if stdout.is_empty() && stderr.is_empty() {
         section("(no output)");
     }
-    let is_error = exit_code != Some(0);
     match exit_code {
-        Some(0) => {}
         Some(code) => section(&format!("exit code: {code}")),
         None => section("exit code: none (killed by a signal)"),
     }
-    (out, is_error)
+    blocks.push(out);
+    (blocks, true)
 }
 
-/// Decodes jj's output as UTF-8. Invalid bytes are replaced, with a note
-/// saying so.
-pub(super) fn decode<'a>(bytes: &'a [u8], stream: &str) -> Cow<'a, str> {
-    let mut text = String::from_utf8_lossy(bytes);
-    if let Cow::Owned(text) = &mut text {
-        if !text.ends_with('\n') {
-            text.push('\n');
-        }
-        text.push('(');
-        text.push_str(stream);
-        text.push_str(" was not valid UTF-8: invalid bytes are shown as U+FFFD)");
-    }
-    text
+/// Decodes jj's output as UTF-8. Invalid bytes are replaced, and a note says
+/// so.
+pub(super) fn decode<'a>(bytes: &'a [u8], stream: &str) -> (Cow<'a, str>, Option<String>) {
+    let text = String::from_utf8_lossy(bytes);
+    let note = matches!(text, Cow::Owned(_))
+        .then(|| format!("({stream} was not valid UTF-8: invalid bytes are shown as U+FFFD)"));
+    (text, note)
 }
 
-/// The `$ jj …` line, with each arg shell-quoted.
+/// The `$ jj …` line that starts an error.
 pub(super) fn command_line(argv: &[String]) -> String {
-    let mut line = "$ jj".to_owned();
+    format!("$ {}", command(argv))
+}
+
+/// The `jj …` command run, with each arg shell-quoted. Sent in every result's
+/// `_meta`, and after `$ ` at the start of an error.
+pub(super) fn command(argv: &[String]) -> String {
+    let mut line = "jj".to_owned();
     for arg in argv {
         line.push(' ');
         line.push_str(&quote(arg));
@@ -96,43 +118,81 @@ mod tests {
 
     #[test]
     fn decode_notes_invalid_utf8() {
-        assert_eq!(decode(b"ok\n", "stdout"), "ok\n");
+        let (text, note) = decode(b"ok\n", "stdout");
+        assert_eq!((text.as_ref(), note), ("ok\n", None));
+        let (text, note) = decode(b"a\xffb", "stdout");
+        assert_eq!(text, "a\u{fffd}b");
         assert_eq!(
-            decode(b"a\xffb", "stdout"),
-            "a\u{fffd}b\n(stdout was not valid UTF-8: invalid bytes are shown as U+FFFD)"
+            note.as_deref(),
+            Some("(stdout was not valid UTF-8: invalid bytes are shown as U+FFFD)")
         );
     }
 
     #[test]
-    fn output_success() {
-        let (text, is_error) = format_output(&argv(&["log", "-r=a b"]), "out\n", "err\n", Some(0));
-        assert_eq!(text, "$ jj log '-r=a b'\nout\nerr\n");
+    fn command_quotes_args() {
+        let argv = argv(&["log", "-r=a b"]);
+        assert_eq!(command(&argv), "jj log '-r=a b'");
+        assert_eq!(command_line(&argv), "$ jj log '-r=a b'");
+    }
+
+    #[test]
+    fn output_success_is_stdout() {
+        let (blocks, is_error) = format_output(&argv(&["log"]), "out\n", "", &[], Some(0));
+        assert_eq!(blocks, ["out\n"]);
         assert!(!is_error);
     }
 
     #[test]
-    fn output_adds_newlines_between_sections() {
-        let (text, _) = format_output(&argv(&["status"]), "out", "err", Some(0));
-        assert_eq!(text, "$ jj status\nout\nerr");
+    fn output_success_puts_stderr_in_a_second_block() {
+        let (blocks, is_error) =
+            format_output(&argv(&["log"]), "out", "Warning: w\n", &[], Some(0));
+        assert_eq!(blocks, ["out", "Warning: w\n"]);
+        assert!(!is_error);
     }
 
     #[test]
-    fn output_empty() {
-        let (text, is_error) = format_output(&argv(&["status"]), "", "", Some(0));
-        assert_eq!(text, "$ jj status\n(no output)");
+    fn output_success_empty() {
+        let (blocks, is_error) = format_output(&argv(&["status"]), "", "", &[], Some(0));
+        assert_eq!(blocks, [""]);
         assert!(!is_error);
+    }
+
+    #[test]
+    fn output_success_puts_notes_with_stderr() {
+        let note = ["(stdout was not valid UTF-8)".to_owned()];
+        let (blocks, _) = format_output(&argv(&["log"]), "a\u{fffd}", "", &note, Some(0));
+        assert_eq!(blocks, ["a\u{fffd}", "(stdout was not valid UTF-8)"]);
+        let (blocks, _) =
+            format_output(&argv(&["log"]), "a\u{fffd}", "Warning: w\n", &note, Some(0));
+        assert_eq!(
+            blocks,
+            ["a\u{fffd}", "Warning: w\n(stdout was not valid UTF-8)"]
+        );
+    }
+
+    #[test]
+    fn output_failure_includes_notes() {
+        let note = ["(stderr was not valid UTF-8)".to_owned()];
+        let (blocks, _) = format_output(&argv(&["log"]), "", "Error: \u{fffd}", &note, Some(1));
+        assert_eq!(
+            blocks,
+            ["$ jj log\nError: \u{fffd}\n(stderr was not valid UTF-8)\nexit code: 1"]
+        );
     }
 
     #[test]
     fn output_failure() {
-        let (text, is_error) = format_output(&argv(&["log"]), "", "Error: bad\n", Some(1));
-        assert_eq!(text, "$ jj log\nError: bad\nexit code: 1");
+        let (blocks, is_error) = format_output(&argv(&["log"]), "", "Error: bad\n", &[], Some(1));
+        assert_eq!(blocks, ["$ jj log\nError: bad\nexit code: 1"]);
         assert!(is_error);
 
-        let (text, is_error) = format_output(&argv(&["log"]), "", "", None);
+        let (blocks, _) = format_output(&argv(&["log"]), "out", "err", &[], Some(2));
+        assert_eq!(blocks, ["$ jj log\nout\nerr\nexit code: 2"]);
+
+        let (blocks, is_error) = format_output(&argv(&["log"]), "", "", &[], None);
         assert_eq!(
-            text,
-            "$ jj log\n(no output)\nexit code: none (killed by a signal)"
+            blocks,
+            ["$ jj log\n(no output)\nexit code: none (killed by a signal)"]
         );
         assert!(is_error);
     }

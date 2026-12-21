@@ -6,7 +6,7 @@ Approximate tokens (tiktoken o200k_base). Claude's tokenizer differs,
 so use these to compare changes, not as exact costs.
 
                   description  schema  total
-instructions              518       -    518
+instructions              541       -    541
 jj_bookmark_list           10     140    164
 jj_diff                    44     247    302
 jj_diff_range              36     249    297
@@ -21,4 +21,4 @@ jj_list_remotes            42       9     64
 jj_log                     41     223    275
 jj_show                    26      68    105
 jj_status                  33       9     53
-total                                   3140
+total                                   3163

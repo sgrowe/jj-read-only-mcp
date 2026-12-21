@@ -8,7 +8,7 @@ Arguments:
 - `paths`: fileset expressions (jj_help topic `filesets`). Plain paths work, but a path with special characters such as `(`, `)`, `~`, `&`, `|` or spaces must be double-quoted inside the string, e.g. `"app/(auth)/page.tsx"`.
 - `template`: a jj template (jj_help topic `templates`).
 
-Each result starts with the exact command run (`$ jj ...`), then jj's stdout and stderr. If jj fails, the result is an error and ends with `exit code: N`.
+A successful result is just jj's output. Anything jj prints to stderr, such as warnings, is sent separately, so it never mixes into the output. If jj fails, the result is an error: the exact command run (`$ jj ...`), jj's output, and `exit code: N`.
 
 Suggested review flow, passing the change under review as `revset`/`revision`:
 1. jj_show for its description and changed files.

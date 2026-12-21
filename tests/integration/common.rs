@@ -15,7 +15,7 @@ pub const FIXTURE_URL: &str = "https://github.com/sgrowe/aider-script";
 
 /// Snapshots `$text`, redacting the working copy's IDs (they are random for
 /// each clone) in `jj status` output, and the `@` line's IDs and timestamp in
-/// `jj log`'s default view. Normalizes diff hunk context labels added in jj 0.47.
+/// `jj log`'s default view.
 macro_rules! assert_snap {
     ($text:expr) => {{
         // Evaluated first: `with_settings!` runs its body in a closure, so
@@ -24,10 +24,6 @@ macro_rules! assert_snap {
         insta::with_settings!({
             prepend_module_to_snapshot => false,
             filters => vec![
-                (
-                    r"(?m)^(@@ -[0-9]+(?:,[0-9]+)? \+[0-9]+(?:,[0-9]+)? @@)[^\n]*",
-                    "$1",
-                ),
                 (
                     r"(Working copy  \(@\) : )[a-z]+ [0-9a-f]+",
                     "$1[change-id] [commit-id]",

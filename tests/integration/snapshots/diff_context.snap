@@ -7,12 +7,12 @@ diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
 index 71d793fbdc..31b235ffd1 100644
 --- a/.github/workflows/ci.yml
 +++ b/.github/workflows/ci.yml
-@@ -16,2 +16,4 @@
+@@ -16,2 +16,4 @@ jobs:
      runs-on: ubuntu-latest
 +    permissions:
 +      contents: write
      steps:
-@@ -43,2 +45,5 @@
+@@ -43,2 +45,5 @@ jobs:
  
 +          git config user.name "Automated"
 +          git config user.email "actions@users.noreply.github.com"

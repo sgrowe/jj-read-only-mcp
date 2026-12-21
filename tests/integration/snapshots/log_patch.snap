@@ -9,7 +9,7 @@ diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
 index 71d793fbdc..31b235ffd1 100644
 --- a/.github/workflows/ci.yml
 +++ b/.github/workflows/ci.yml
-@@ -14,6 +14,8 @@
+@@ -14,6 +14,8 @@ jobs:
    build_and_test:
      name: Build, test and publish
      runs-on: ubuntu-latest
@@ -18,7 +18,7 @@ index 71d793fbdc..31b235ffd1 100644
      steps:
        - uses: actions/checkout@v4
          with:
-@@ -41,6 +43,9 @@
+@@ -41,6 +43,9 @@ jobs:
  
            echo "Tagging version: $version"
  
@@ -32,7 +32,7 @@ diff --git a/Cargo.lock b/Cargo.lock
 index 2cbca7ffb5..452bb2da37 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -13,7 +13,7 @@
+@@ -13,7 +13,7 @@ dependencies = [
  
  [[package]]
  name = "aider-script"
@@ -45,7 +45,7 @@ diff --git a/Cargo.toml b/Cargo.toml
 index e76a4e9212..b08a28f900 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -1,6 +1,6 @@
+@@ -1,6 +1,6 @@ name = "aider-script"
  [package]
  name = "aider-script"
 -version = "0.1.4"

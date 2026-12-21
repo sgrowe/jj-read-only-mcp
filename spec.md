@@ -99,4 +99,3 @@ app/permissions.ts     | 45 +++++++++++++++++++++++++++++++++++----------
 - `does_not_write_to_the_repo` runs every tool against a colocated repo with an unsnapshotted working-copy change, and checks the op log is unchanged.
 - CI runs the tests against a matrix of jj versions (currently only `0.48.0`), installed from GitHub release binaries. The Rust toolchain is pinned in `rust-toolchain.toml`.
 - Lints: clippy `pedantic`, and `unsafe_code = "forbid"`.
-- Snapshots normalize the context labels after git diff hunk headers, which jj 0.47 added, to compare output across tested versions.

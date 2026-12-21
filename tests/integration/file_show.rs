@@ -67,3 +67,22 @@ async fn file_show_header_after_no_final_newline() {
          \n==> a.txt <==\nx\n==> b.txt <==\ny\n"
     );
 }
+
+/// A binary file's bytes are printed, with invalid UTF-8 replaced.
+#[tokio::test]
+async fn file_show_binary() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    jj(dir, &["git", "init"]);
+    std::fs::write(dir.join("b.bin"), b"\0needle\xff\n").unwrap();
+    jj(dir, &["commit", "--message=files"]);
+
+    let server = Server::spawn_in(dir).await;
+    let args = json!({"revision": "@-", "paths": ["b.bin"]});
+    assert_eq!(
+        server.ok("jj_file_show", args).await,
+        "$ jj file show --ignore-working-copy --revision=@- -- b.bin\n\
+         \0needle\u{FFFD}\n\
+         (stdout was not valid UTF-8: invalid bytes are shown as U+FFFD)"
+    );
+}

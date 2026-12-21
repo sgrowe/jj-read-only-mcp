@@ -18,3 +18,4 @@ Suggested review flow, passing the change under review as `revset`/`revision`:
 Tips:
 - To review a branch's own changes, use jj_diff_range with `from: "fork_point(trunk() | <branch>)"` and `to: "<branch>"`. `from: "trunk()"` also shows trunk's newer commits as reverted, and jj_diff `trunk()..<branch>` fails if the branch merged trunk.
 - To see what changed between two versions of a whole branch (e.g. before and after a rebase), use jj_interdiff with `from` and `to` set to each version's commits, e.g. `"fork_point(trunk() | <old>)..<old>"`.
+- For structured output, build JSON in `template`, e.g. `json({'id' => change_id.short(), 'desc' => description.first_line()}) ++ "\n"`. Other useful template features: `revset("...")` and `.contained_in("...")`, `with(value, |name| ...)`, `.normal_value().file_type()` and `.executable()` in jj_file_list, and `.hunk_index()` in jj_file_annotate.
